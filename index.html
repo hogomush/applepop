@@ -21,7 +21,7 @@
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
 <style>
-/* 한 화면 게임. 세로 = 위쪽 HUD + 14열×24행 판, 가로 = 왼쪽 HUD + 24열×14행 판 */
+/* 한 화면 게임. 세로 = 위쪽 HUD + 13열×26행 판, 가로 = 왼쪽 HUD + 26열×13행 판 */
 :root{
   --bg:#e8eedf;
   --panel:#ffffff;
@@ -62,8 +62,8 @@ body{
 }
 #app{
   position:fixed;inset:0;box-sizing:border-box;display:flex;flex-direction:column;
-  padding-left:max(6px, env(safe-area-inset-left, 0px));
-  padding-right:max(6px, env(safe-area-inset-right, 0px));
+  padding-left:max(2px, env(safe-area-inset-left, 0px));
+  padding-right:max(2px, env(safe-area-inset-right, 0px));
   padding-top:max(4px, env(safe-area-inset-top, 0px));
   padding-bottom:max(4px, env(safe-area-inset-bottom, 0px));
   gap:4px;
@@ -158,7 +158,7 @@ canvas{display:block;touch-action:none;border-radius:8px}
     <div class="card">
       <h1 class="logo"><svg viewBox="0 0 44 44"><circle cx="22" cy="25" r="16" fill="#d9533f"/><ellipse cx="29" cy="9" rx="7" ry="3.2" transform="rotate(-35 29 9)" fill="#5f9a3c"/><text x="22" y="31" font-size="16" font-weight="700" text-anchor="middle" fill="#fff" font-family="-apple-system,sans-serif">10</text></svg>사과 팝</h1>
       <p class="rules">판 위를 <b>끌어서 네모</b>를 그리세요. 네모 안 사과 숫자의 <b>합이 10</b>이면 사과가 사라지고, 사라진 사과 수만큼 점수가 됩니다. 이 판은 <b>모든 사과를 지울 수 있게</b> 만들어지고, 짝이 다 떨어지면 남은 사과 숫자를 <b>다시 맞춰 줍니다</b>.</p>
-      <button class="btn primary" id="bTimed">타임어택 <small>2분 · 사과 336개</small></button>
+      <button class="btn primary" id="bTimed">타임어택 <small>2분 · 사과 338개</small></button>
       <button class="btn" id="bEndless">무한 모드 <small>시간 제한 없음 · 판이 계속 이어짐</small></button>
       <button class="btn" id="bResume" hidden>무한 모드 이어하기 <small id="resumeInfo"></small></button>
       <div class="best">
@@ -174,7 +174,7 @@ canvas{display:block;touch-action:none;border-radius:8px}
           <button type="button" data-theme-opt="dark">다크</button>
         </div>
       </div>
-      <p class="sub" style="font-size:11px;text-align:right;margin:0">버전 1</p>
+      <p class="sub" style="font-size:11px;text-align:right;margin:0">버전 2 · 사과 크게</p>
     </div>
   </div>
 
@@ -212,7 +212,7 @@ canvas{display:block;touch-action:none;border-radius:8px}
 <script>
 (() => {
   // ---------- 설정 ----------
-  const W = 24, H = 14;            // 논리 보드 크기 (가로 기준) = 사과 336개
+  const W = 26, H = 13;            // 논리 보드 크기 (가로 기준) = 사과 338개
   const TOTAL = W * H;
   const TIME = 120;                // 초
   const KEY = 'applepop.v1';
@@ -230,7 +230,12 @@ canvas{display:block;touch-action:none;border-radius:8px}
   let cell = 20, portrait = true, dpr = 1, cssW = 0, cssH = 0, theme = {}, sprites = {};
 
   // ---------- 저장 ----------
-  function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s) store = Object.assign(store, s); }catch(e){} }
+  function load(){
+    try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s) store = Object.assign(store, s); }catch(e){}
+    // 판 크기가 바뀐 예전 저장은 버림
+    const g = store.save && store.save.grid;
+    if (store.save && !(Array.isArray(g) && g.length === H && g.every(r => Array.isArray(r) && r.length === W))) store.save = null;
+  }
   function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
   function saveEndless(){
     if (mode !== 'endless') return;
@@ -373,14 +378,14 @@ canvas{display:block;touch-action:none;border-radius:8px}
     const size = Math.ceil(cell*dpr*1.6), font = getComputedStyle(document.body).fontFamily;
     for (const lit of [0,1]) for (let v=1; v<=9; v++){
       const c = document.createElement('canvas'); c.width = c.height = size;
-      const g = c.getContext('2d'), m = size/2, r = cell*dpr*.4;
+      const g = c.getContext('2d'), m = size/2, r = cell*dpr*.48;
       g.fillStyle = lit ? lighten(theme.apple) : theme.apple;
-      g.beginPath(); g.arc(m, m + r*.08, r, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.arc(m, m + r*.05, r, 0, Math.PI*2); g.fill();
       g.fillStyle = theme.leaf;
-      g.beginPath(); g.ellipse(m + r*.38, m - r*.86, r*.42, r*.17, -0.6, 0, Math.PI*2); g.fill();
+      g.beginPath(); g.ellipse(m + r*.42, m - r*.84, r*.36, r*.14, -0.6, 0, Math.PI*2); g.fill();
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.font = `700 ${Math.round(r*1.15)}px ${font}`;
-      g.fillText(String(v), m, m + r*.14);
+      g.font = `700 ${Math.round(r*1.3)}px ${font}`;
+      g.fillText(String(v), m, m + r*.12);
       sprites[lit+':'+v] = c;
     }
   }
@@ -402,7 +407,7 @@ canvas{display:block;touch-action:none;border-radius:8px}
     readTheme(); makeSprites();
     draw(performance.now());
   }
-  // 논리 (x,y) → 화면 픽셀. 세로 화면에서는 판을 돌려 14열×24행으로 표시 (네모는 돌려도 네모)
+  // 논리 (x,y) → 화면 픽셀. 세로 화면에서는 판을 돌려 13열×26행으로 표시 (네모는 돌려도 네모)
   function px(x,y){ return portrait ? [y*cell, x*cell] : [x*cell, y*cell]; }
   function fromScreen(c,r){ return portrait ? [r,c] : [c,r]; }
   function center(x,y){ const [X,Y]=px(x,y); return [X+cell/2, Y+cell/2]; }
