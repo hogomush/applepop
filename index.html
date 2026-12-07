@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>사과 팝</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="사과 팝">
+<meta name="theme-color" content="#e8eedf" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<script>
+  // 저장된 화면 테마를 그리기 전에 먼저 적용 (깜빡임 방지)
+  (function(){ try{ var t = (JSON.parse(localStorage.getItem('applepop.v1') || '{}') || {}).theme;
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); }catch(e){} })();
+</script>
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<style>
+/* 한 화면 게임. 세로 = 위쪽 HUD + 14열×24행 판, 가로 = 왼쪽 HUD + 24열×14행 판 */
+:root{
+  --bg:#e8eedf;
+  --panel:#ffffff;
+  --ink:#1d2419;
+  --muted:#66705e;
+  --cellA:#dfe7d4;
+  --cellB:#d8e1cc;
+  --apple:#d9533f;
+  --leaf:#5f9a3c;
+  --accent:#2f6fd6;
+  --danger:#d93f3f;
+  --ok:#1f9d55;
+  --line:#c8d2bb;
+  --veil:rgba(232,238,223,.94);
+  --f-display:"Black Han Sans","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  --f-body:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#14171a; --panel:#1e2328; --ink:#e9ede4; --muted:#9aa394;
+    --cellA:#1b2024; --cellB:#171b1f; --apple:#c9503e; --leaf:#5b8f3b;
+    --accent:#6b98f5; --danger:#f26b6b; --ok:#4cc782;
+    --line:#2d343a; --veil:rgba(20,23,26,.94); color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#14171a; --panel:#1e2328; --ink:#e9ede4; --muted:#9aa394;
+  --cellA:#1b2024; --cellB:#171b1f; --apple:#c9503e; --leaf:#5b8f3b;
+  --accent:#6b98f5; --danger:#f26b6b; --ok:#4cc782;
+  --line:#2d343a; --veil:rgba(20,23,26,.94); color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{
+  background:var(--bg);color:var(--ink);font-family:var(--f-body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+#app{
+  position:fixed;inset:0;box-sizing:border-box;display:flex;flex-direction:column;
+  padding-left:max(6px, env(safe-area-inset-left, 0px));
+  padding-right:max(6px, env(safe-area-inset-right, 0px));
+  padding-top:max(4px, env(safe-area-inset-top, 0px));
+  padding-bottom:max(4px, env(safe-area-inset-bottom, 0px));
+  gap:4px;
+}
+.hud{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.stat{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.stat .k{font-size:10px;letter-spacing:.08em;color:var(--muted)}
+.stat .v{font-family:var(--f-display);font-size:22px;font-variant-numeric:tabular-nums}
+.stat .v.warn{color:var(--danger)}
+.ibtn{
+  flex:0 0 auto;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);display:grid;place-items:center;padding:0;cursor:pointer;
+}
+.ibtn svg{width:20px;height:20px}
+.ibtn:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ibtn.off{opacity:.45}
+.tbar{flex:0 0 auto;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.tbar i{display:block;width:100%;height:100%;background:var(--ok);transform-origin:left center;transform:scaleX(var(--p,1));transition:background .2s}
+.tbar.low i{background:var(--danger)}
+#boardWrap{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center}
+canvas{display:block;touch-action:none;border-radius:8px}
+
+@media (orientation: landscape) and (max-height: 560px){
+  #app{flex-direction:row}
+  .hud{flex-direction:column;width:64px;justify-content:space-between}
+  .stat .v{font-size:19px}
+  .tbar{width:6px;height:auto}
+  .tbar i{transform-origin:center bottom;transform:scaleY(var(--p,1))}
+}
+
+.veil{position:absolute;inset:0;background:var(--veil);display:flex;align-items:center;justify-content:center;z-index:5;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));overflow:auto}
+.card{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px;padding-block:20px}
+.logo{font-family:var(--f-display);font-size:44px;line-height:1;margin:0;display:flex;gap:10px;align-items:center}
+.logo svg{width:44px;height:44px;flex:0 0 auto}
+.rules{font-size:14px;line-height:1.55;color:var(--muted);margin:0}
+.rules b{color:var(--ink);font-weight:600}
+.btn{
+  font:inherit;font-size:16px;font-weight:600;min-height:52px;border-radius:14px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);display:flex;align-items:center;justify-content:space-between;
+  padding:0 16px;cursor:pointer;text-align:left;gap:10px;
+}
+.btn small{font-weight:500;color:var(--muted);font-size:13px}
+.btn.primary{background:var(--apple);border-color:var(--apple);color:#fff}
+.btn.primary small{color:rgba(255,255,255,.85)}
+.best{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.best div{border-top:1px solid var(--line);padding-top:8px}
+.best .k{font-size:11px;letter-spacing:.08em;color:var(--muted)}
+.best .v{font-family:var(--f-display);font-size:24px;font-variant-numeric:tabular-nums}
+.big{font-family:var(--f-display);font-size:64px;line-height:1;font-variant-numeric:tabular-nums}
+.h2{font-family:var(--f-display);font-size:28px;margin:0}
+.sub{color:var(--muted);font-size:14px;margin:0}
+.tip{font-size:13px;line-height:1.5;color:var(--muted);margin:0;border:1px dashed var(--line);border-radius:12px;padding:10px 12px}
+.tip b{color:var(--ink)}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.setrow .k{font-size:13px;color:var(--muted)}
+.seg{display:flex;padding:3px;gap:3px;border-radius:12px;background:var(--line)}
+.seg button{font:inherit;font-size:13px;font-weight:600;min-width:58px;min-height:36px;border:0;border-radius:9px;
+  background:transparent;color:var(--muted);cursor:pointer;padding:0 10px}
+.seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px 18px;
+  font-weight:700;font-size:16px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.18);opacity:0;transition:opacity .25s;max-width:80vw}
+.toast.show{opacity:1}
+@media (prefers-reduced-motion: reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="hud">
+    <button class="ibtn" id="bMenu" aria-label="일시정지 / 메뉴">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+    <div class="stat"><span class="k">점수</span><span class="v" id="sScore">0</span></div>
+    <div class="stat"><span class="k" id="kMid">시간</span><span class="v" id="sMid">120</span></div>
+    <div class="stat"><span class="k">남은 사과</span><span class="v" id="sLeft">0</span></div>
+    <button class="ibtn" id="bHint" aria-label="힌트">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>
+    </button>
+    <button class="ibtn" id="bSound" aria-label="소리 켜기/끄기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7" id="sndWave"/></svg>
+    </button>
+  </div>
+  <div class="tbar" id="tbar"><i></i></div>
+  <div id="boardWrap"><canvas id="cv" aria-label="게임판"></canvas></div>
+  <div class="toast" id="toast"></div>
+
+  <!-- 메인 메뉴 -->
+  <div class="veil" id="vMenu">
+    <div class="card">
+      <h1 class="logo"><svg viewBox="0 0 44 44"><circle cx="22" cy="25" r="16" fill="#d9533f"/><ellipse cx="29" cy="9" rx="7" ry="3.2" transform="rotate(-35 29 9)" fill="#5f9a3c"/><text x="22" y="31" font-size="16" font-weight="700" text-anchor="middle" fill="#fff" font-family="-apple-system,sans-serif">10</text></svg>사과 팝</h1>
+      <p class="rules">판 위를 <b>끌어서 네모</b>를 그리세요. 네모 안 사과 숫자의 <b>합이 10</b>이면 사과가 사라지고, 사라진 사과 수만큼 점수가 됩니다. 이 판은 <b>모든 사과를 지울 수 있게</b> 만들어지고, 짝이 다 떨어지면 남은 사과 숫자를 <b>다시 맞춰 줍니다</b>.</p>
+      <button class="btn primary" id="bTimed">타임어택 <small>2분 · 사과 336개</small></button>
+      <button class="btn" id="bEndless">무한 모드 <small>시간 제한 없음 · 판이 계속 이어짐</small></button>
+      <button class="btn" id="bResume" hidden>무한 모드 이어하기 <small id="resumeInfo"></small></button>
+      <div class="best">
+        <div><div class="k">타임어택 최고</div><div class="v" id="bestT">0</div></div>
+        <div><div class="k">무한 모드 최고</div><div class="v" id="bestE">0</div></div>
+      </div>
+      <p class="tip" id="installTip" hidden>전체 화면으로 하려면 Safari 아래쪽 <b>공유 버튼</b>을 누르고 <b>홈 화면에 추가</b>를 선택하세요. 홈 화면의 아이콘으로 열면 주소창 없이 실행됩니다.</p>
+      <div class="setrow">
+        <span class="k">화면 테마</span>
+        <div class="seg" role="group" aria-label="화면 테마">
+          <button type="button" data-theme-opt="auto">자동</button>
+          <button type="button" data-theme-opt="light">라이트</button>
+          <button type="button" data-theme-opt="dark">다크</button>
+        </div>
+      </div>
+      <p class="sub" style="font-size:11px;text-align:right;margin:0">버전 1</p>
+    </div>
+  </div>
+
+  <!-- 일시정지 -->
+  <div class="veil" id="vPause" hidden>
+    <div class="card">
+      <p class="h2">일시정지</p>
+      <p class="sub" id="pauseInfo"></p>
+      <button class="btn primary" id="bCont">계속하기</button>
+      <button class="btn" id="bRestart">새로 시작</button>
+      <button class="btn" id="bHome">메인 화면 <small id="homeNote"></small></button>
+      <div class="setrow">
+        <span class="k">화면 테마</span>
+        <div class="seg" role="group" aria-label="화면 테마">
+          <button type="button" data-theme-opt="auto">자동</button>
+          <button type="button" data-theme-opt="light">라이트</button>
+          <button type="button" data-theme-opt="dark">다크</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 결과 -->
+  <div class="veil" id="vOver" hidden>
+    <div class="card">
+      <p class="h2" id="overTitle">시간 종료</p>
+      <div class="big" id="overScore">0</div>
+      <p class="sub" id="overSub"></p>
+      <button class="btn primary" id="bAgain">다시 하기</button>
+      <button class="btn" id="bHome2">메인 화면</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- 설정 ----------
+  const W = 24, H = 14;            // 논리 보드 크기 (가로 기준) = 사과 336개
+  const TOTAL = W * H;
+  const TIME = 120;                // 초
+  const KEY = 'applepop.v1';
+  // 보드를 나누는 조각 모양 [가로, 세로, 비율]. 조각 하나 = 합이 10인 사과 묶음
+  const SHAPES = [[2,1,4],[1,2,4],[3,1,1.6],[1,3,1.6],[2,2,.6],[4,1,.2],[1,4,.2]];
+
+  // ---------- 상태 ----------
+  let grid = null, mode = 'timed', score = 0, timeLeft = TIME, round = 1, mixes = 0;
+  let running = false, paused = false, busy = false, left = TOTAL;
+  let effects = [], hint = null, sel = null, lastT = 0;
+  let store = { bestT: 0, bestE: 0, sound: true, save: null };
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('boardWrap');
+  let cell = 20, portrait = true, dpr = 1, cssW = 0, cssH = 0, theme = {}, sprites = {};
+
+  // ---------- 저장 ----------
+  function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); if (s) store = Object.assign(store, s); }catch(e){} }
+  function persist(){ try{ localStorage.setItem(KEY, JSON.stringify(store)); }catch(e){} }
+  function saveEndless(){
+    if (mode !== 'endless') return;
+    store.save = { grid, score, round };
+    if (score > store.bestE) store.bestE = score;
+    persist();
+  }
+
+  // ---------- 보드 만들기 ----------
+  const rnd = n => (Math.random()*n)|0;
+  function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=rnd(i+1); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+  // 합이 10인 숫자 k개 (각 1~9)
+  function compose(k){
+    if (k === 2){ const a = 1 + rnd(9); return [a, 10-a]; }
+    for(;;){
+      const a = []; let s = 0;
+      for (let i=0;i<k-1;i++){ const v = 1 + rnd(9); a.push(v); s += v; }
+      const last = 10 - s;
+      if (last >= 1 && last <= 9){ a.push(last); return shuffle(a); }
+    }
+  }
+  // 판 전체를 '합이 10인 작은 네모 조각'으로 빈틈없이 나눈 뒤 숫자를 채움 → 모든 사과를 지울 수 있는 판
+  function makeBoard(){
+    for (let tries=0; tries<2000; tries++){
+      const g = Array.from({length:H}, () => Array(W).fill(0));
+      let ok = true;
+      for (let y=0; y<H && ok; y++) for (let x=0; x<W && ok; x++){
+        if (g[y][x]) continue;
+        // 비율에 따라 섞은 순서로 모양을 시도
+        const order = SHAPES.map(s => [s, Math.pow(Math.random(), 1/s[2])]).sort((a,b)=>b[1]-a[1]).map(a=>a[0]);
+        let placed = false;
+        for (const [sw,sh] of order){
+          if (x+sw > W || y+sh > H) continue;
+          let free = true;
+          for (let dy=0; dy<sh && free; dy++) for (let dx=0; dx<sw; dx++) if (g[y+dy][x+dx]) { free = false; break; }
+          if (!free) continue;
+          const vals = compose(sw*sh); let i = 0;
+          for (let dy=0; dy<sh; dy++) for (let dx=0; dx<sw; dx++) g[y+dy][x+dx] = vals[i++];
+          placed = true; break;
+        }
+        if (!placed) ok = false;
+      }
+      if (ok) return g;
+    }
+    // 거의 일어나지 않음: 가로 짝으로만 채움
+    return Array.from({length:H}, () => { const r=[]; for (let x=0;x<W;x+=2){ const [a,b]=compose(2); r.push(a,b); } return r; });
+  }
+  function countApples(g){ let n=0; for (const r of g) for (const v of r) if (v>0) n++; return n; }
+
+  // 누적합으로 네모 안 합·개수를 빠르게 계산
+  function prefix(g){
+    const S = Array.from({length:H+1}, () => new Int32Array(W+1)), C = Array.from({length:H+1}, () => new Int32Array(W+1));
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++){
+      const v = g[y][x];
+      S[y+1][x+1] = v + S[y][x+1] + S[y+1][x] - S[y][x];
+      C[y+1][x+1] = (v>0?1:0) + C[y][x+1] + C[y+1][x] - C[y][x];
+    }
+    const q = (M,x0,y0,x1,y1) => M[y1+1][x1+1] - M[y0][x1+1] - M[y1+1][x0] + M[y0][x0];
+    return { sum:(x0,y0,x1,y1)=>q(S,x0,y0,x1,y1), cnt:(x0,y0,x1,y1)=>q(C,x0,y0,x1,y1) };
+  }
+  // 합이 10인 네모 찾기 (first=true면 하나만)
+  function findMoves(g, first){
+    const P = prefix(g), out = [];
+    for (let y0=0;y0<H;y0++) for (let x0=0;x0<W;x0++)
+      for (let y1=y0;y1<H;y1++){
+        if (P.sum(x0,y0,W-1,y1) < 10 && y1 < H-1) continue;
+        for (let x1=x0;x1<W;x1++){
+          const s = P.sum(x0,y0,x1,y1);
+          if (s > 10) break;
+          if (s === 10){
+            // 테두리 줄이 비어 있는 네모는 더 작은 네모와 같으니 건너뜀
+            if (!P.cnt(x0,y0,x0,y1) || !P.cnt(x1,y0,x1,y1) || !P.cnt(x0,y0,x1,y0) || !P.cnt(x0,y1,x1,y1)) continue;
+            const m = {x0,y0,x1,y1};
+            if (first) return [m];
+            out.push(m);
+          }
+        }
+      }
+    return out;
+  }
+  const anyMove = g => findMoves(g, true).length > 0;
+
+  // 짝이 다 떨어졌을 때: 남은 사과끼리 '사이에 다른 사과가 없는' 묶음(2~4개)을 만들고 숫자를 합 10이 되게 바꿈
+  function remix(g){
+    const P = prefix(g), pts = [];
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) if (g[y][x] > 0) pts.push({x,y});
+    shuffle(pts);
+    const box = arr => { let x0=W,y0=H,x1=-1,y1=-1; for (const p of arr){ x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); } return P.cnt(x0,y0,x1,y1); };
+    const used = new Set(), groups = [], key = p => p.y*W+p.x;
+    for (const p of pts){
+      if (used.has(key(p))) continue;
+      let best = null, bd = 1e9;
+      for (const q of pts){
+        if (q === p || used.has(key(q))) continue;
+        const d = Math.abs(p.x-q.x) + Math.abs(p.y-q.y);
+        if (d < bd && box([p,q]) === 2){ best = q; bd = d; }
+      }
+      if (best){ groups.push([p,best]); used.add(key(p)); used.add(key(best)); }
+    }
+    // 짝을 못 찾은 사과는 가까운 묶음에 끼워 넣기 (3~4개 묶음)
+    for (const p of pts){
+      if (used.has(key(p))) continue;
+      for (const gr of groups){
+        if (gr.length >= 4) continue;
+        const arr = gr.concat([p]);
+        if (box(arr) === arr.length){ gr.push(p); used.add(key(p)); break; }
+      }
+    }
+    for (const gr of groups){ const vals = compose(gr.length); gr.forEach((p,i) => g[p.y][p.x] = vals[i]); }
+    return groups.length;
+  }
+
+  // ---------- 사운드 ----------
+  let ac = null;
+  function tone(freq, dur, type='sine', vol=.12, slide=0){
+    if (!store.sound) return;
+    try{
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), gn = ac.createGain(), t = ac.currentTime;
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(freq*slide, t+dur);
+      gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(.0001, t+dur);
+      o.connect(gn).connect(ac.destination); o.start(t); o.stop(t+dur);
+    }catch(e){}
+  }
+  const sndPop = n => { tone(480 + n*80, .14, 'triangle', .13, 1.5); if (n>=4) setTimeout(()=>tone(1100,.12,'triangle',.08,1.3),60); };
+  const sndMiss = () => tone(160, .18, 'square', .05, .7);
+  const sndMix = () => [392,523,659].forEach((f,i)=>setTimeout(()=>tone(f,.12,'triangle',.08),i*70));
+  const sndClear = () => [523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.18,'triangle',.1),i*90));
+
+  // ---------- 화면 배치 ----------
+  function readTheme(){
+    const cs = getComputedStyle(document.documentElement);
+    for (const k of ['cellA','cellB','apple','leaf','danger','ok','ink','accent','panel']) theme[k] = cs.getPropertyValue('--'+k).trim();
+  }
+  // 사과 그림을 숫자별로 미리 그려 둠 (매 프레임 글자를 그리지 않게)
+  function makeSprites(){
+    sprites = {};
+    const size = Math.ceil(cell*dpr*1.6), font = getComputedStyle(document.body).fontFamily;
+    for (const lit of [0,1]) for (let v=1; v<=9; v++){
+      const c = document.createElement('canvas'); c.width = c.height = size;
+      const g = c.getContext('2d'), m = size/2, r = cell*dpr*.4;
+      g.fillStyle = lit ? lighten(theme.apple) : theme.apple;
+      g.beginPath(); g.arc(m, m + r*.08, r, 0, Math.PI*2); g.fill();
+      g.fillStyle = theme.leaf;
+      g.beginPath(); g.ellipse(m + r*.38, m - r*.86, r*.42, r*.17, -0.6, 0, Math.PI*2); g.fill();
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `700 ${Math.round(r*1.15)}px ${font}`;
+      g.fillText(String(v), m, m + r*.14);
+      sprites[lit+':'+v] = c;
+    }
+  }
+  function lighten(hex){
+    const n = parseInt(hex.replace('#',''),16); let r=n>>16&255, gg=n>>8&255, b=n&255;
+    r = Math.round(r+(255-r)*.32); gg = Math.round(gg+(255-gg)*.32); b = Math.round(b+(255-b)*.32);
+    return `rgb(${r},${gg},${b})`;
+  }
+  function layout(){
+    const r = wrap.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    portrait = r.height > r.width;
+    const cols = portrait ? H : W, rows = portrait ? W : H;
+    cell = Math.max(10, Math.floor(Math.min(r.width/cols, r.height/rows)));
+    cssW = cols*cell; cssH = rows*cell;
+    dpr = Math.min(3, window.devicePixelRatio || 1);
+    cv.style.width = cssW+'px'; cv.style.height = cssH+'px';
+    cv.width = Math.round(cssW*dpr); cv.height = Math.round(cssH*dpr);
+    readTheme(); makeSprites();
+    draw(performance.now());
+  }
+  // 논리 (x,y) → 화면 픽셀. 세로 화면에서는 판을 돌려 14열×24행으로 표시 (네모는 돌려도 네모)
+  function px(x,y){ return portrait ? [y*cell, x*cell] : [x*cell, y*cell]; }
+  function fromScreen(c,r){ return portrait ? [r,c] : [c,r]; }
+  function center(x,y){ const [X,Y]=px(x,y); return [X+cell/2, Y+cell/2]; }
+  // 논리 네모 → 화면 네모
+  function screenRect(m){
+    const [ax,ay] = px(m.x0,m.y0), [bx,by] = px(m.x1,m.y1);
+    return [Math.min(ax,bx), Math.min(ay,by), Math.abs(bx-ax)+cell, Math.abs(by-ay)+cell];
+  }
+
+  // ---------- 그리기 ----------
+  function rr(x,y,w,h,r){
+    ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }
+  function apple(x,y,v,lit,scale=1,alpha=1){
+    const sp = sprites[(lit?1:0)+':'+v]; if (!sp) return;
+    const [cx,cy] = center(x,y), s = cell*1.6*scale;
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sp, cx - s/2, cy - s/2, s, s);
+    ctx.globalAlpha = 1;
+  }
+  function selInfo(){
+    if (!sel) return null;
+    const m = normSel(sel); let sum = 0, n = 0;
+    for (let y=m.y0;y<=m.y1;y++) for (let x=m.x0;x<=m.x1;x++){ const v = grid[y][x]; if (v>0){ sum += v; n++; } }
+    return {m, sum, n};
+  }
+  function normSel(s){ return { x0:Math.min(s.ax,s.bx), y0:Math.min(s.ay,s.by), x1:Math.max(s.ax,s.bx), y1:Math.max(s.ay,s.by) }; }
+  const inRect = (m,x,y) => m && x>=m.x0 && x<=m.x1 && y>=m.y0 && y<=m.y1;
+
+  function draw(now){
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.clearRect(0,0,cssW,cssH);
+    if (!grid) return;
+    ctx.fillStyle = theme.cellA; ctx.fillRect(0,0,cssW,cssH);
+    ctx.fillStyle = theme.cellB;
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) if ((x+y)&1){ const [X,Y]=px(x,y); ctx.fillRect(X,Y,cell,cell); }
+
+    const si = selInfo();
+    // 선택 네모 바탕
+    if (si){
+      const [X,Y,w,h] = screenRect(si.m), col = si.sum === 10 ? theme.ok : si.sum > 10 ? theme.danger : theme.accent;
+      ctx.fillStyle = col; ctx.globalAlpha = .16; ctx.fillRect(X,Y,w,h); ctx.globalAlpha = 1;
+    }
+    // 힌트
+    if (hint){
+      const [X,Y,w,h] = screenRect(hint), k = (Math.sin(now/180)+1)/2;
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = Math.max(2, cell*.09);
+      ctx.globalAlpha = .45 + k*.55; rr(X+1,Y+1,w-2,h-2,cell*.2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++){ const v = grid[y][x]; if (v>0) apple(x,y,v, si && inRect(si.m,x,y)); }
+
+    // 선택 네모 테두리 + 합계
+    if (si){
+      const [X,Y,w,h] = screenRect(si.m), col = si.sum === 10 ? theme.ok : si.sum > 10 ? theme.danger : theme.accent;
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cell*.08);
+      rr(X+1,Y+1,w-2,h-2,cell*.2); ctx.stroke();
+      const fs = Math.max(13, cell*.62), label = String(si.sum);
+      ctx.font = `700 ${fs}px ${getComputedStyle(document.body).fontFamily}`;
+      const bw = Math.max(fs*1.6, ctx.measureText(label).width + fs*.8), bh = fs*1.35;
+      let bx = X + w - bw/2, by = Y - bh*.6;
+      bx = Math.min(cssW - bw/2 - 2, Math.max(bw/2 + 2, bx)); by = Math.max(bh/2 + 2, by);
+      ctx.fillStyle = col; rr(bx-bw/2, by-bh/2, bw, bh, bh/2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, bx, by + fs*.04);
+    }
+
+    // 효과
+    effects = effects.filter(e => now - e.t < e.d);
+    for (const e of effects){
+      const p = (now - e.t)/e.d;
+      if (e.k === 'pop'){
+        apple(e.x, e.y, e.v, true, 1+p*.5, 1-p);
+      } else if (e.k === 'flash'){
+        const [X,Y,w,h] = screenRect(e.m);
+        ctx.strokeStyle = e.c; ctx.lineWidth = Math.max(2, cell*.1); ctx.globalAlpha = 1-p;
+        rr(X+1,Y+1,w-2,h-2,cell*.2); ctx.stroke(); ctx.globalAlpha = 1;
+      } else if (e.k === 'spin'){
+        // 숫자를 다시 맞출 때 사과가 살짝 통통 튀는 효과
+        const [cx,cy] = center(e.x,e.y); ctx.strokeStyle = theme.ok; ctx.lineWidth = Math.max(1.5, cell*.06);
+        ctx.globalAlpha = 1-p; ctx.beginPath(); ctx.arc(cx,cy, cell*(.45+p*.25), 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
+      } else if (e.k === 'txt'){
+        const [X,Y,w] = screenRect(e.m);
+        ctx.font = `700 ${Math.max(15, cell*.8)}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const ty = Math.max(cell*.5, Y - cell*(.2+p*1.1));
+        ctx.globalAlpha = 1-p; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.35)';
+        ctx.strokeText(e.s, X+w/2, ty); ctx.fillStyle = e.c; ctx.fillText(e.s, X+w/2, ty); ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  // ---------- HUD ----------
+  const sScore=$('sScore'), sMid=$('sMid'), kMid=$('kMid'), sLeft=$('sLeft'), tbar=$('tbar');
+  function hud(){
+    sScore.textContent = score;
+    sLeft.textContent = left;
+    if (mode === 'timed'){
+      const t = Math.max(0, timeLeft);
+      kMid.textContent = '시간'; sMid.textContent = Math.ceil(t);
+      sMid.classList.toggle('warn', t <= 15);
+      tbar.style.setProperty('--p', (t/TIME).toFixed(4));
+      tbar.classList.toggle('low', t <= 15);
+    } else {
+      kMid.textContent = '라운드'; sMid.textContent = round; sMid.classList.remove('warn');
+      tbar.style.setProperty('--p', ((TOTAL-left)/TOTAL).toFixed(4));
+      tbar.classList.remove('low');
+    }
+  }
+
+  // ---------- 루프 ----------
+  function frame(now){
+    const dt = lastT ? Math.min(.25, (now-lastT)/1000) : 0; lastT = now;
+    if (running && !paused && mode === 'timed'){
+      timeLeft -= dt;
+      if (timeLeft <= 0){ timeLeft = 0; finish('time'); }
+    }
+    hud(); draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- 진행 ----------
+  function show(id, on){ $(id).hidden = !on; }
+  function toast(msg, ms=1200){
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._h); toast._h = setTimeout(()=>t.classList.remove('show'), ms);
+  }
+
+  function start(m, resume){
+    mode = m; effects = []; hint = null; sel = null; busy = false; paused = false; mixes = 0;
+    if (resume && store.save){
+      grid = store.save.grid; score = store.save.score; round = store.save.round;
+      if (!anyMove(grid) && !remix(grid)) grid = makeBoard();
+    } else {
+      grid = makeBoard(); score = 0; round = 1;
+    }
+    left = countApples(grid); timeLeft = TIME; running = true;
+    $('bHint').hidden = (mode !== 'endless');
+    ['vMenu','vPause','vOver'].forEach(v=>show(v,false));
+    layout(); hud();
+    if (mode === 'endless') saveEndless();
+    if (store.sound) tone(1,.01,'sine',.0001);   // iOS 오디오 잠금 해제
+  }
+
+  function release(){
+    const si = selInfo(); sel = null;
+    if (!si || !running || paused || busy) return;
+    const now = performance.now();
+    if (si.sum === 10){
+      for (let y=si.m.y0;y<=si.m.y1;y++) for (let x=si.m.x0;x<=si.m.x1;x++){
+        const v = grid[y][x];
+        if (v > 0){ effects.push({k:'pop', x, y, v, t:now, d:320}); grid[y][x] = 0; }
+      }
+      effects.push({k:'txt', m:si.m, s:'+'+si.n, c:'#fff', t:now, d:700});
+      score += si.n; left -= si.n; hint = null;
+      sndPop(si.n);
+      if (navigator.vibrate) try{ navigator.vibrate(12); }catch(e){}
+      afterMove();
+    } else if (si.n >= 2){
+      effects.push({k:'flash', m:si.m, c:theme.danger, t:now, d:350});
+      sndMiss();
+    }
+  }
+
+  function afterMove(){
+    if (left === 0){
+      sndClear();
+      if (mode === 'timed'){ finish('clear'); return; }
+      nextRound(`라운드 ${round} 클리어!`);
+      return;
+    }
+    if (!anyMove(grid)){
+      // 짝이 없으면 남은 사과 숫자를 다시 맞춤 → 남는 사과를 최대한 줄임
+      if (remix(grid) > 0 && anyMove(grid)){
+        mixes++; sndMix(); hint = null;
+        const now = performance.now();
+        for (let y=0;y<H;y++) for (let x=0;x<W;x++) if (grid[y][x] > 0) effects.push({k:'spin', x, y, t:now, d:500});
+        toast('짝이 없어서 남은 사과 숫자를 다시 맞췄어요', 1500);
+      } else {
+        if (mode === 'timed'){ finish('stuck'); return; }
+        nextRound(`남은 짝이 없어요 · 새 판으로`);
+        return;
+      }
+    }
+    if (mode === 'endless') saveEndless();
+  }
+
+  function nextRound(msg){
+    busy = true; toast(msg, 1300);
+    round++;
+    saveEndless();
+    setTimeout(() => {
+      grid = makeBoard(); left = countApples(grid); effects = []; busy = false;
+      saveEndless();
+    }, 900);
+  }
+
+  function finish(reason){
+    if (!running) return;
+    running = false; hint = null; sel = null;
+    const titles = { time:'시간 종료', clear:'전부 지웠어요!', stuck:'남은 짝 없음' };
+    $('overTitle').textContent = titles[reason] || '게임 종료';
+    $('overScore').textContent = score;
+    let isBest = false;
+    if (score > store.bestT){ store.bestT = score; isBest = true; persist(); }
+    const extra = reason === 'clear' ? ` · 남은 시간 ${Math.ceil(timeLeft)}초` : '';
+    $('overSub').textContent = `${TOTAL}개 중 ${score}개 지움${extra}` + (isBest ? ' · 최고 기록!' : ` · 최고 ${store.bestT}`);
+    setTimeout(()=>show('vOver', true), 350);
+  }
+
+  let pendingReload = false;
+  function goMenu(){
+    if (mode === 'endless' && running) saveEndless();
+    if (pendingReload){ window.__reloading = true; location.reload(); return; }
+    running = false; paused = false; sel = null;
+    ['vPause','vOver'].forEach(v=>show(v,false));
+    refreshMenu(); show('vMenu', true);
+  }
+  function refreshMenu(){
+    $('bestT').textContent = store.bestT;
+    $('bestE').textContent = store.bestE;
+    const s = store.save;
+    $('bResume').hidden = !s;
+    if (s) $('resumeInfo').textContent = `라운드 ${s.round} · ${s.score}점`;
+  }
+  function pause(){
+    if (!running || paused) return;
+    paused = true; sel = null;
+    $('pauseInfo').textContent = mode === 'timed'
+      ? `타임어택 · ${score}점 · 남은 시간 ${Math.ceil(timeLeft)}초`
+      : `무한 모드 · 라운드 ${round} · ${score}점`;
+    $('homeNote').textContent = mode === 'endless' ? '진행 상황 저장됨' : '';
+    show('vPause', true);
+  }
+  function resume(){ paused = false; lastT = 0; show('vPause', false); }
+
+  // ---------- 입력: 끌어서 네모 그리기 ----------
+  function cellAt(e){
+    const r = cv.getBoundingClientRect();
+    let c = Math.floor((e.clientX - r.left)/cell), rw = Math.floor((e.clientY - r.top)/cell);
+    const cols = portrait ? H : W, rows = portrait ? W : H;
+    c = Math.max(0, Math.min(cols-1, c)); rw = Math.max(0, Math.min(rows-1, rw));
+    return fromScreen(c, rw);
+  }
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (!running || paused || busy) return;
+    if (sel) return;   // 두 번째 손가락 무시
+    try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+    const [x,y] = cellAt(e);
+    sel = { ax:x, ay:y, bx:x, by:y, id:e.pointerId };
+    if (store.sound && ac && ac.state === 'suspended') ac.resume();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!sel || e.pointerId !== sel.id) return;
+    const [x,y] = cellAt(e); sel.bx = x; sel.by = y;
+  });
+  cv.addEventListener('pointerup', e => { if (sel && e.pointerId === sel.id) release(); });
+  cv.addEventListener('pointercancel', e => { if (sel && e.pointerId === sel.id) sel = null; });
+
+  $('bMenu').onclick = () => { if (running) pause(); };
+  $('bCont').onclick = resume;
+  $('bRestart').onclick = () => { if (mode==='endless'){ store.save=null; persist(); } start(mode); };
+  $('bHome').onclick = goMenu;
+  $('bHome2').onclick = goMenu;
+  $('bAgain').onclick = () => start(mode);
+  $('bTimed').onclick = () => start('timed');
+  $('bEndless').onclick = () => { store.save = null; persist(); start('endless'); };
+  $('bResume').onclick = () => start('endless', true);
+  $('bHint').onclick = () => {
+    if (!running || paused || busy) return;
+    const ms = findMoves(grid, false);
+    if (ms.length) hint = ms[rnd(ms.length)];
+  };
+  // 화면 테마: auto(휴대폰 설정 따름) / light / dark
+  function applyTheme(t){
+    store.theme = t;
+    const root = document.documentElement;
+    if (t === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
+    const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute('content', dark ? '#14171a' : '#e8eedf'));
+    document.querySelectorAll('[data-theme-opt]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeOpt === t)));
+    layout();
+  }
+  document.querySelectorAll('[data-theme-opt]').forEach(b => b.addEventListener('click', () => { applyTheme(b.dataset.themeOpt); persist(); }));
+
+  function syncSound(){ $('bSound').classList.toggle('off', !store.sound); $('sndWave').style.display = store.sound ? '' : 'none'; }
+  $('bSound').onclick = () => { store.sound = !store.sound; persist(); syncSound(); if (store.sound) tone(660,.08,'triangle',.08); };
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running && mode==='timed') pause(); if (document.hidden && mode==='endless' && running) saveEndless(); });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault(), {passive:false});
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+  try { new ResizeObserver(layout).observe(wrap); } catch(e){}
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', layout); } catch(e){}
+  try { new MutationObserver(layout).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']}); } catch(e){}
+
+  // 테스트용
+  window.__apple = { get grid(){ return grid; }, findMoves: g => findMoves(g||grid,false), makeBoard, remix, W, H };
+
+  // ---------- 시작 ----------
+  load(); syncSound(); applyTheme(['auto','light','dark'].includes(store.theme) ? store.theme : 'auto');
+  grid = makeBoard(); left = countApples(grid);   // 메뉴 뒤 배경으로 보이는 판
+  $('bHint').hidden = true;
+  refreshMenu(); layout(); hud();
+  requestAnimationFrame(frame);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios && !standalone) $('installTip').hidden = false;
+
+  // 오프라인 실행용 서비스 워커 (새 버전: 메뉴 화면이면 바로, 게임 중이면 메인 화면으로 나갈 때 적용)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || window.__reloading) return;
+      if (!running) { window.__reloading = true; location.reload(); }
+      else { pendingReload = true; toast('새 버전이 있어요 · 메인 화면에서 적용됩니다', 2200); }
+    });
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        reg.update().catch(()=>{});
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(()=>{}); });
+      }).catch(()=>{});
+    });
+  }
+})();
+</script>
+</body>
+</html>
