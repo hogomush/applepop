@@ -1,5 +1,5 @@
 // 사과 팝 오프라인 캐시. 게임 파일을 고치면 VERSION 숫자를 올려 주세요.
-const VERSION = 'applepop-v2';
+const VERSION = 'applepop-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
